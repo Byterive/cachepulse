@@ -2,10 +2,11 @@ import type { EngineInterface, RenderInput } from 'claude-code'
 
 import { formatDuration, formatTokens, lastCacheActive, meter } from './meter'
 import { dividerLine } from './chips'
+import { cacheHealth, healthColor, healthWord } from './health'
 import { cacheColor, COOL, GOOD, MUTED, WARN, theme } from './style'
 import { formatClock, percent } from './timeline'
 import { describeTtl, resolveTtl } from './ttl'
-import type { Config, Sample } from '../types'
+import type { Config, Marker, Sample } from '../types'
 
 type Parts = Pick<ReturnType<EngineInterface['ui']['resolve']>, 'Box' | 'Text' | 'Button'>
 type Ev = RenderInput<'AbovePrompt'>
@@ -38,6 +39,7 @@ export function bandView(
   open: boolean,
   onToggle: () => Promise<unknown>,
   onMore: () => Promise<void>,
+  marks: readonly Marker[],
 ) {
   const last = list[list.length - 1] as Sample
   const resolved = resolveTtl(cfg, list)
@@ -107,6 +109,9 @@ export function bandView(
     />
   )
   const ttlLine = wide ? `${ttlNote}${noCacheUse}` : ttlNote
+  // Cache health (inferred): a short word only when it is not healthy, or on a cliff.
+  const health = cacheHealth(list, marks, resolved.ttl)
+  const healthText = healthWord(health)
 
   return (
     <Box key="band" flexDirection="column" borderStyle={theme.borderStyle} borderColor={theme.outline} backgroundColor={theme.bandBg} paddingX={1}>
@@ -152,6 +157,7 @@ export function bandView(
             <Text>{`${nb}wrote${nb}${nb}`}</Text>
             <Text bold color={COOL}>{formatTokens(last.uncached)}</Text>
             <Text>{`${nb}new${nb}${nb}`}</Text>
+            {healthText === null ? null : <Text bold color={healthColor(health)}>{`${nb}${healthText}${nb}${nb}`}</Text>}
             <Text color={MUTED}>{ttlLine}</Text>
           </Text>
         </Box>

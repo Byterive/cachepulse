@@ -10,9 +10,11 @@ import { accountOf, asAccount, asTtl, isOn, resolveTtl } from './ttl'
 import { NARROW_COLS, PANE, PANE_TITLE, TEXT_ROWS, TICK_MS, applyTheme, theme } from './style'
 import { REPORTED_KEY, asReported, asSubagentLine, explainConfig, explainPane } from './explainpane'
 import { SWITCH_OFF_KEY, SWITCH_TOAST_MS, modelSwitchRow, switchToast } from './modelswitch'
-import { COST_KEY, costRow, costText } from './cost'
-import { TOAST_MS, dueToast, type Warned } from './toast'
+import { COST_KEY, costCtx, costRow, costText } from './cost'
+import { STORE_TOAST, STORE_TOAST_MS, TOAST_MS, dueToast, type Warned } from './toast'
 import { whyText } from './why'
+import { pluginRows, tracker } from './plugins'
+import { pluginSection } from './pluginpane'
 import { textTimeline } from './timeline'
 import { paneSections, planUsage } from './panesections'
 import { paneFrame, ttlSection } from './panettl'
@@ -43,39 +45,43 @@ const MODEL_KEY = 'lastModel'
 /** Last plan account seen: windows can be missing from a response or a new process. */
 const ACCOUNT_KEY = 'account'
 const none = () => undefined
+/** Tools and skills the model called this session (names only), for the pane's Used column. */
+const seen = tracker()
+/** The store with failures swallowed (a damaged file must not stop the meter): a failed read is the default, a failed write is session-only. */
+function safeStore($: Ctx) {
+  const quiet = (run: () => Promise<unknown>): Promise<void> => run().then(none, none)
+  return {
+    get: (key: string): Promise<unknown> => $.store.get(key).catch(none),
+    set: (key: string, value: unknown) => quiet(() => $.store.set(key, value)),
+    del: (key: string) => quiet(() => $.store.delete(key)),
+  }
+}
 
-/**
- * TTL inputs, account, pin and last model from settings, variables and the store,
- * plus the New session marker when a fresh state follows an earlier one.
- */
+/** TTL inputs, account, pin and last model from settings, variables and the store, plus the New session marker for a fresh state after an earlier one. */
 async function loadInputs($: Ctx): Promise<void> {
   await update($, loaded, () => true)
-  const toastOff = (await $.store.get(TOAST_KEY)) === true
+  const store = safeStore($)
+  const toastOff = (await store.get(TOAST_KEY)) === true
   await update($, toastOn, () => !toastOff)
-  // TTL inputs: settings and variables are configured sources; the pin is the
-  // user's own display choice from an earlier session.
+  // Settings and variables are configured sources; the pin is the user's own display choice.
   const setting = asTtl(await $.settings.read({ key: 'promptCacheTtl' }))
   const env = {
     force5m: isOn(await $.env.get('FORCE_PROMPT_CACHING_5M').catch(none)),
     ttl: asTtl(await $.env.get('CLAUDE_CODE_PROMPT_CACHE_TTL').catch(none)),
     enable1h: isOn(await $.env.get('ENABLE_PROMPT_CACHING_1H').catch(none)),
   }
-  const pin = asTtl(await $.store.get(PIN_KEY))
+  const pin = asTtl(await store.get(PIN_KEY))
   // Fresh load, empty state (VS Code /clear never fires session.end): seed the model from the store.
-  const storedModel = await $.store.get(MODEL_KEY)
+  const storedModel = await store.get(MODEL_KEY)
   const earlier = typeof storedModel === 'string' && storedModel !== '' ? storedModel : null
-  if (
-    earlier !== null &&
-    (await read($, samples)).length === 0 &&
-    (await read($, markers)).length === 0 &&
-    (await read($, lastModel)) === null
-  ) {
+  const empty = (await read($, samples)).length === 0 && (await read($, markers)).length === 0
+  if (earlier !== null && empty && (await read($, lastModel)) === null) {
     await update($, lastModel, m => m ?? earlier)
     const at = await $.clock.now()
     await update($, markers, list => (list.length === 0 ? [{ kind: 'session' as const, at }] : list))
   }
   const { base } = await $.session.version()
-  const stored = asAccount(await $.store.get(ACCOUNT_KEY))
+  const stored = asAccount(await store.get(ACCOUNT_KEY))
   await update($, config, c => ({
     setting,
     env,
@@ -84,13 +90,11 @@ async function loadInputs($: Ctx): Promise<void> {
     pin,
     keepAliveHint: isAtLeast2_1_300(base),
   }))
+  if (!(await $.store.get(PIN_KEY).then(() => true, () => false))) $.ui.toast(STORE_TOAST, { timeoutMs: STORE_TOAST_MS })
   $.ui.invalidate('ui.render')
 }
 
-/**
- * Hooks call this first: a state with nothing loaded is refilled. The
- * redraw timer needs nothing here: it belongs to the module, which /clear keeps.
- */
+/** Hooks call this first: a state with nothing loaded is refilled (the redraw timer belongs to the module, which /clear keeps). */
 async function ensureLoaded($: Ctx): Promise<void> {
   if (!(await read($, loaded))) await loadInputs($)
 }
@@ -106,13 +110,13 @@ async function checkExpiry($: Ctx): Promise<void> {
 
 /** Loads the saved theme into `theme`; every render calls this first. A failed read keeps the default. */
 async function loadTheme($: Ctx): Promise<void> {
-  applyTheme(await $.store.get(THEME_KEY).catch(none))
+  applyTheme(await safeStore($).get(THEME_KEY))
 }
 
 /** A theme choice: saves it, and re-opens an open pane so its background follows (the host sets it at open). */
 function themeChooser($: Ctx) {
   return async (key: string): Promise<void> => {
-    await $.store.set(THEME_KEY, key)
+    await safeStore($).set(THEME_KEY, key)
     applyTheme(key)
     if ((await $.ui.panes().catch(() => [])).some(p => p.id === PANE)) {
       await $.ui.close({ id: PANE })
@@ -125,8 +129,7 @@ function themeChooser($: Ctx) {
 /** A pane switch kept as a store key set to true: a press deletes the key when set, else sets it. */
 function storeFlip($: Ctx) {
   return (key: string, isSet: boolean) => async (): Promise<void> => {
-    if (isSet) await $.store.delete(key)
-    else await $.store.set(key, true)
+    await (isSet ? safeStore($).del(key) : safeStore($).set(key, true))
     $.ui.invalidate('ui.render')
   }
 }
@@ -136,11 +139,9 @@ function reportKeeper($: Ctx) {
   return async (ttl: '5m' | '1h'): Promise<void> => {
     // A failure here must never stop the warning or the switch.
     try {
-      await $.store.set(REPORTED_KEY, { ttl, at: await $.clock.now() })
+      await safeStore($).set(REPORTED_KEY, { ttl, at: await $.clock.now() })
       $.ui.invalidate('ui.render')
-    } catch {
-      // nothing kept
-    }
+    } catch { /* nothing kept */ }
   }
 }
 
@@ -158,13 +159,13 @@ async function togglePane($: Ctx): Promise<boolean> {
 function accountKeeper($: Ctx) {
   return async (account: Account): Promise<void> => {
     await update($, config, c => (c.account === account ? c : { ...c, account }))
-    await $.store.set(ACCOUNT_KEY, account)
+    await safeStore($).set(ACCOUNT_KEY, account)
   }
 }
 
 /** The TTL Claude Code reported at the last model switch, or null. */
 async function readReported($: Ctx) {
-  return asReported(await $.store.get(REPORTED_KEY).catch(none))
+  return asReported(await safeStore($).get(REPORTED_KEY))
 }
 
 /** The subagent TTL line from its own variable and setting; read when shown, so no state shape changes. */
@@ -179,7 +180,7 @@ async function readSubagentLine($: Ctx): Promise<string> {
 
 /** A store key that is true: the cost switch (off by default) and the switch-warning Off. */
 function storeFlag($: Ctx) {
-  return async (key: string): Promise<boolean> => (await $.store.get(key).catch(none)) === true
+  return async (key: string): Promise<boolean> => (await safeStore($).get(key)) === true
 }
 
 /** Claude Code's own session total, or null. */
@@ -196,10 +197,7 @@ export const register: Register = on => {
       name: 'cachepulse',
       description: 'Show prompt-cache usage for this session; "why" explains the latest miss, "config" the TTL sources',
     })
-    // No reset: session.start fires once per load (never on /clear); state survives a reload.
     await loadInputs($)
-
-    // `$.clock.every` returns a Timer ({ cancel }); tests answer plain data, so cancel is optional.
     tick?.cancel?.()
     tick = $.clock.every(TICK_MS, () => {
       $.ui.invalidate('ui.render')
@@ -215,13 +213,13 @@ export const register: Register = on => {
     if (e.reason !== 'clear') {
       tick?.cancel?.()
       tick = null
+      seen.reset()
     }
     await update($, samples, () => [])
     if (e.reason !== 'clear') await update($, lastModel, () => null)
     // After /clear the list restarts with one marker saying so; at any other end it is dropped.
     const at = await $.clock.now()
     await update($, markers, () => (e.reason === 'clear' ? [{ kind: 'clear', at }] : []))
-    // Redraw now so the band drops its old numbers (it shows nothing without samples).
     $.ui.invalidate('ui.render')
 
     return next(e)
@@ -236,8 +234,7 @@ export const register: Register = on => {
     return result
   })
 
-  // Plan windows often arrive after the response (seen live 2026-11-11), so the
-  // account is also set here, whenever the host measures new windows.
+  // Plan windows often arrive after the response (seen live 2026-11-11): set the account here too.
   on('session.measure', async ($, e, next) => {
     await ensureLoaded($)
     const account = accountOf(e.rateLimits, true)
@@ -268,6 +265,7 @@ export const register: Register = on => {
   // Main and subagent requests are both kept; agentId tells them apart.
   on('turn.step', async function* ($, e, next) {
     for await (const chunk of next(e)) {
+      seen.note(chunk)
       if (chunk.kind === 'stop') {
         await ensureLoaded($)
         const at = await $.clock.now()
@@ -276,7 +274,7 @@ export const register: Register = on => {
           const change = modelChange(await read($, lastModel), sample)
           if (sample.agentId === undefined) {
             await update($, lastModel, () => sample.model)
-            await $.store.set(MODEL_KEY, sample.model)
+            await safeStore($).set(MODEL_KEY, sample.model)
           }
           await update($, samples, list => addSample(list, sample))
           if (change !== null) await update($, markers, list => addMarker(list, change))
@@ -315,7 +313,7 @@ export const register: Register = on => {
     const arg = e.args.trim().toLowerCase()
     if (arg.startsWith('theme')) return { text: await themeCommand(arg, themeChooser($)) }
     if (arg === 'config') return { text: explainConfig(await read($, config), list, await readReported($), await readSubagentLine($)) }
-    if (arg === 'why') return { text: whyText(list, await read($, markers), resolveTtl(await read($, config), list).ttl) }
+    if (arg === 'why') return { text: whyText(list, await read($, markers), resolveTtl(await read($, config), list).ttl, costCtx(await read($, config), list, await storeFlag($)(COST_KEY))) }
     const surfaces = await $.session.surfaces()
     // With a surface, toggle the pane like the band's button; with none, answer in text.
     if (surfaces.length > 0) {
@@ -351,7 +349,7 @@ export const register: Register = on => {
       $.ui.invalidate('ui.render')
     }
 
-    return bandView(ui, e, list, cfg, now, isOpen, open, () => togglePane($), more)
+    return bandView(ui, e, list, cfg, now, isOpen, open, () => togglePane($), more, await read($, markers))
   })
 
   // Details pane: totals and a bounded timeline, newest first.
@@ -363,16 +361,16 @@ export const register: Register = on => {
     const cfg = await read($, config)
     const resolved = resolveTtl(cfg, list)
     const pick = (value: Ttl | null) => async () => {
-      if (value === null) await $.store.delete(PIN_KEY)
-      else await $.store.set(PIN_KEY, value)
+      if (value === null) await safeStore($).del(PIN_KEY)
+      else await safeStore($).set(PIN_KEY, value)
       await update($, config, c => ({ ...c, pin: value }))
       $.ui.invalidate('ui.render')
     }
     const now = (await $.clock.now().catch(none)) ?? 0
     const toastIsOn = await read($, toastOn)
     const flipToast = async () => {
-      if (toastIsOn) await $.store.set(TOAST_KEY, true)
-      else await $.store.delete(TOAST_KEY)
+      if (toastIsOn) await safeStore($).set(TOAST_KEY, true)
+      else await safeStore($).del(TOAST_KEY)
       await update($, toastOn, () => !toastIsOn)
       $.ui.invalidate('ui.render')
     }
@@ -380,14 +378,16 @@ export const register: Register = on => {
     const switchOff = await storeFlag($)(SWITCH_OFF_KEY)
     const costOn = await storeFlag($)(COST_KEY)
     const usd = costOn ? await hostUsd($) : null
-    const limits = (await $.session.usage().catch(none))?.rateLimits ?? []
+    const usage = await $.session.usage({ breakdown: 'summary' }).catch(none)
+    const limits = usage?.rateLimits ?? []
     const reported = await readReported($)
     const sub = await readSubagentLine($)
-    const ttlBlock = ttlSection({ Box, Text, Button }, e, list, now, resolved, cfg.keepAliveHint, cfg.pin, toastIsOn, pick, flipToast, {
+    const ttlBlock = ttlSection({ Box, Text, Button }, e, list, marks, costCtx(cfg, list, costOn), now, resolved, cfg.keepAliveHint, cfg.pin, toastIsOn, pick, flipToast, {
       theme: themeRow({ Box, Text, Button }, themeChooser($)),
       modelSwitch: modelSwitchRow({ Box, Text, Button }, switchOff, flip(SWITCH_OFF_KEY, switchOff), e.props.bodyColumns < NARROW_COLS),
       cost: costRow({ Box, Text, Button }, costOn, usd, list, resolved.ttl, cfg.account, flip(COST_KEY, costOn)),
       plan: planUsage({ Box, Text }, e, limits),
+      plugins: pluginSection({ Box, Text }, pluginRows(usage?.context.breakdown, seen.seen()), e.props.bodyColumns),
       explain: explainPane({ Box, Text }, cfg, list, reported, sub),
     })
     if (list.length === 0) return paneFrame({ Box, Text }, marks, ttlBlock, null)
@@ -395,6 +395,6 @@ export const register: Register = on => {
     const table = e.surface === 'terminal' ? null : $.ui.resolve(e)
     const Svg = table === null ? null : table.Svg
 
-    return paneFrame({ Box, Text }, marks, ttlBlock, paneSections({ Box, Text }, Svg, e, list, marks, resolved.ttl))
+    return paneFrame({ Box, Text }, marks, ttlBlock, paneSections({ Box, Text }, Svg, e, list, marks, resolved.ttl, costCtx(cfg, list, costOn)))
   })
 }

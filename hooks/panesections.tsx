@@ -9,6 +9,7 @@ import { isPlanWindow } from './ttl'
 import { COOL, GOOD, usageColor, WARN, theme } from './style'
 import { describeMarker, formatClock, percent, shortModel } from './timeline'
 import { totalsPane } from './panetotals'
+import type { CostCtx } from './misscost'
 import { whyLines } from './why'
 
 /** The pane's render event. */
@@ -65,6 +66,7 @@ export function paneSections(
   list: readonly Sample[],
   marks: readonly Marker[],
   ttl: Ttl | null,
+  cost: CostCtx,
 ) {
   const room = Math.max(1, (e.viewport?.rows ?? 24) - 8)
   const rows = mergeItems(list, marks).slice(0, room)
@@ -87,7 +89,7 @@ export function paneSections(
   }
   const hint = savingsText(list)
   // Latest miss card (p3-s4): heading, the first line white and bold, the cause amber, the rest dark grey.
-  const [whyHead, firstLine, ...whyRest] = whyLines(list, marks, ttl)
+  const [whyHead, firstLine, ...whyRest] = whyLines(list, marks, ttl, cost)
   // "Cause:" and "Based on:" lead with a label chip; the legend line stays plain.
   const led = (line: string, color: string, key: string) => {
     const parts = line.startsWith('Cause:') || line.startsWith('Based on:') ? splitLabel(line) : null

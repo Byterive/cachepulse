@@ -2,6 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Account, Config, Sample, Ttl } from '../types'
 import { PRICES_AS_OF, cacheSaved, formatUsd } from './prices'
+export { costCtx } from './misscost'
 import { labelChip, labelledLine, splitLabel } from './chips'
 import { theme } from './style'
 import { resolveTtl } from './ttl'
@@ -22,7 +23,8 @@ export function costLine(hostUsd: number | null, samples: readonly Sample[], ttl
   const verb = saved.usd < 0 ? `cache cost ≈ ${formatUsd(-saved.usd)} more` : `cache saved ≈ ${formatUsd(saved.usd)}`
   parts.push(`${verb} over ${saved.n} request(s) since CachePulse loaded (list prices as of ${PRICES_AS_OF}, CachePulse table)`)
   const missing = saved.unpriced.length === 0 ? '' : ` No price for ${saved.unpriced.join(', ')}; left out.`
-  return `Cost (estimate): ${parts.join(' · ')}.${missing} List-price estimate only; it is not your bill.`
+  const unverified = saved.unverified.length === 0 ? '' : ` Price unverified for ${saved.unverified.join(', ')}.`
+  return `Cost (estimate): ${parts.join(' · ')}.${missing}${unverified} List-price estimate only; it is not your bill.`
 }
 
 /** The cost line in the pane: its label "Cost (estimate):" as a chip. */

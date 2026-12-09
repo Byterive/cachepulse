@@ -39,17 +39,19 @@ export function isPlanWindow(w: { kind: string }): boolean {
 
 /**
  * The account, from the plan windows the last response reported: a five-hour or
- * seven-day window means a Claude subscription, a full one means usage credits.
- * With no window it stays "unknown": windows can be missing from a response even
- * on a subscription (seen live 2026-11-11), so "other" is never guessed.
+ * seven-day window means a Claude subscription. A full window alone proves
+ * nothing (a subscription that ran out looks the same), so it stays "unknown";
+ * "credits" is never guessed from it. With no window it stays "unknown" too:
+ * windows can be missing from a response even on a subscription (seen live 2026-11-11).
  */
 export function accountOf(
   windows: readonly { kind: string; percentUsed: number }[],
   _hasResponded: boolean,
 ): Account {
   const plan = windows.filter(isPlanWindow)
-  if (plan.length > 0) return plan.some(w => w.percentUsed >= 100) ? 'credits' : 'subscription'
-  return 'unknown'
+  if (plan.length === 0 || plan.some(w => w.percentUsed >= 100)) return 'unknown'
+
+  return 'subscription'
 }
 
 /** "Account" from the store: a plan account an earlier process saw, else unknown. */

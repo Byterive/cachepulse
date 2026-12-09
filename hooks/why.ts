@@ -2,6 +2,8 @@ import type { Marker, Sample, Ttl } from '../types'
 import { classify, PARTIAL_BELOW } from './classify'
 import type { Cause, Verdict } from './classify'
 import { formatTokens } from './meter'
+import { missCostLine } from './misscost'
+import type { CostCtx } from './misscost'
 import { formatClock, percent } from './timeline'
 
 /** Plain words for each cause (no prompt text, only host facts). */
@@ -42,6 +44,7 @@ export function whyLines(
   samples: readonly Sample[],
   markers: readonly Marker[],
   ttl: Ttl | null,
+  cost?: CostCtx,
 ): string[] {
   const found = latestMiss(samples, markers, ttl)
   if (found === null) {
@@ -55,12 +58,13 @@ export function whyLines(
     `${formatClock(s.at)}  ${label}: read ${formatTokens(s.read)}, wrote ${formatTokens(s.written)}, new ${formatTokens(s.uncached)}, share ${percent(s.hitShare)}`,
     `Cause: ${cause}`,
     ...v.evidence.map(e => `Based on: ${e}`),
+    ...(cost === undefined ? [] : [missCostLine(s, cost, v.cause)]),
     CUTOFF_TEXT,
   ]
 }
 
 /** Text answer of `/cachepulse why` (also the terminal answer with no surface). */
-export function whyText(samples: readonly Sample[], markers: readonly Marker[], ttl: Ttl | null): string {
+export function whyText(samples: readonly Sample[], markers: readonly Marker[], ttl: Ttl | null, cost?: CostCtx): string {
   if (samples.length === 0) return 'CachePulse: no requests recorded yet.'
-  return whyLines(samples, markers, ttl).join('\n')
+  return whyLines(samples, markers, ttl, cost).join('\n')
 }

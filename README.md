@@ -38,11 +38,45 @@ CachePulse puts the answer next to the prompt. It shows how much of the last req
 
 **A side panel.** Where the TTL comes from, plan usage, recent requests, the latest miss with its cause, and a trend of read share against context size. Subagent requests count in the panel's totals. The band follows the main conversation only.
 
+**A cache health grade.** Healthy, Drifting or Poor, worked out from the read share of your last 10 main-conversation requests, with a Cliff flag when one request's read share drops 50 points or more. Expected rebuilds (the first request, a new session, a compact, a model switch, a gap longer than the TTL) are left out and counted. The panel shows the grade; the band shows a short word only when it is not Healthy or a Cliff is flagged. It is inferred from CachePulse's own samples, and it says so.
+
+**What a miss costs.** For a miss or partial hit, the tokens that were re-cached, and the next message's context size. With the Cost estimate switch on, also the extra dollars against reading from cache, and the next message's cost if the cache has expired or is still warm. These are list-price estimates labelled with the TTL basis and the price date.
+
 **An expiry toast.** One minute before a 5m cache may expire. For a 1h cache, ten minutes before as well. It says "may", never "will".
 
 **A model-switch warning.** Switching model rewrites the cache. When Claude Code says the cache was warm, CachePulse warns you at the switch.
 
-**Text commands.** `/cachepulse`, `/cachepulse why`, `/cachepulse theme` and `/cachepulse config`.
+**Text commands.** `/cachepulse`, `/cachepulse why`, `/cachepulse theme [name]` and `/cachepulse config`. Details are in Commands below.
+
+## Commands
+
+**`/cachepulse`**
+- Use it to open or close the details panel, or to see recent requests as text.
+- Arguments: none. Any text it does not recognise is treated the same way.
+- Where Claude Code shows a panel, it opens the panel and replies with how many requests are recorded, or closes it if it is open. Where there is none, it replies with a text timeline of the latest requests, plus the cost lines if the Cost estimate switch is on.
+- It stores nothing.
+- Example: `/cachepulse`
+
+**`/cachepulse why`**
+- Use it after a miss or a partial hit, to see the likely cause and its evidence.
+- Arguments: none.
+- It prints the cause of the latest miss, marked observed or likely, and the miss cost when the Cost estimate switch is on. Before the first request it says no requests are recorded yet.
+- It changes nothing and stores nothing.
+- Example: `/cachepulse why`
+
+**`/cachepulse theme [name]`**
+- Use it to list the looks or to switch the band and panel to one.
+- Arguments: optional name, such as a theme's full name, its short key or the start of its name.
+- Without a name it lists the themes, marks the current one and names the default. With a name it switches and confirms; an unknown name gets the list again.
+- The choice is saved in the plugin's store and is used the next time you start Claude Code. The panel's Theme buttons set the same choice.
+- Example: `/cachepulse theme`
+
+**`/cachepulse config`**
+- Use it to see where the shown TTL comes from.
+- Arguments: none.
+- It prints every TTL source in the order applied, with the one in use marked, what Claude Code reported if anything, and the subagent TTL.
+- It changes nothing and stores nothing.
+- Example: `/cachepulse config`
 
 ## How it reads a request
 
@@ -76,8 +110,9 @@ Every figure carries a label: observed (reported by Claude Code), configured (se
 ## Privacy
 
 - CachePulse uses token counts and timestamps from Claude Code's events. To show where the TTL comes from, it also reads the settings and variables listed under "Where the TTL comes from", plus the subagent TTL variable `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL` and the `subagentPromptCacheTtl` setting.
+- For the Plugins and MCP servers section it reads the context breakdown Claude Code reports (names and estimated token counts of skills and MCP tools), and the names of the tools and skills the model calls, to mark a plugin or server as seen. It keeps those names in memory only, never a tool's arguments or results.
 - For plan usage, the account default and the cost line, it reads the usage Claude Code reports for the session: plan usage windows and, when given, the session cost.
-- Request data is kept in memory for the session, 200 requests at most. Claude Code's plugin store keeps a few small values between sessions: your theme, TTL pick and on or off choices, the last model name, the last reported TTL and the account kind.
+- Request data is kept in memory for the session, 200 requests at most. Claude Code's plugin store keeps a few small values between sessions: your theme, TTL pick and on or off choices, the last model name, the last reported TTL and the account kind. If that file cannot be read, CachePulse uses its defaults and says so once.
 - It makes no network requests, starts no processes and writes no files of its own.
 - None of the settings or variables it reads is a token, key or password, and none of them leaves your computer.
 - It listens to three Claude Code events that share a name with a call: closing its own pane (`ui.close`, to redraw the band's Open button), a compact (`session.compact`, to mark it on the timeline) and its own `/cachepulse` command. It passes the first two on unchanged and answers only its own command.
@@ -87,7 +122,8 @@ Every figure carries a label: observed (reported by Claude Code), configured (se
 ## Limits
 
 - It uses Claude Code's early-access plugin API, which may change between releases without notice. A Claude Code update can break CachePulse until it is updated.
-- The cost line is a list-price estimate, not your bill. Prices come from a table in the plugin, dated 2026-11-10; check Anthropic's published prices for current figures. Models without a price in the table are left out.
+- The cache health grade and the miss and next-message costs are estimates from CachePulse's own samples, not Claude Code's verdict. CachePulse could not read Claude Code's own cache figures through the plugin API.
+- The cost line is a list-price estimate, not your bill. Prices come from a table in the plugin, dated 2026-11-10. Only the Sonnet 5.5 row has been checked against Anthropic's pricing page; every other model's dollar figure is labelled "price unverified". Check Anthropic's published prices for current figures. After a compaction, the extra cost is shown as an upper bound, because the new summary has to be written either way. Models without a price in the table are left out.
 - It works only with what the early-access API provides: the events and panes Claude Code gives to plugins.
 
 ## Licence

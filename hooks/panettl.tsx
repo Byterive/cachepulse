@@ -2,6 +2,9 @@ import type { EngineInterface, RenderInput, RenderNode } from 'claude-code'
 
 import type { Marker, Sample, Ttl } from '../types'
 import { dividerLine, labelChip } from './chips'
+import { cacheHealth, healthColor, healthLines } from './health'
+import { nextMessageLines } from './misscost'
+import type { CostCtx } from './misscost'
 import { meter } from './meter'
 import { COOL, NARROW_COLS, WARN, theme } from './style'
 import { describeMarker, formatClock } from './timeline'
@@ -11,7 +14,7 @@ import type { TtlResult } from './ttl'
 type Parts = Pick<ReturnType<EngineInterface['ui']['resolve']>, 'Box' | 'Text' | 'Button'>
 
 /** Rows register.tsx builds from what it read, placed in this block's order. */
-type Rows = { theme: RenderNode; modelSwitch: RenderNode; cost: RenderNode; plan: RenderNode | null; explain: RenderNode }
+type Rows = { theme: RenderNode; modelSwitch: RenderNode; cost: RenderNode; plan: RenderNode | null; plugins: RenderNode | null; explain: RenderNode }
 
 /**
  * The pane's frame: with no requests, a note and the markers above the TTL block;
@@ -53,6 +56,8 @@ export function ttlSection(
   { Box, Text, Button }: Parts,
   e: RenderInput<'Pane'>,
   list: readonly Sample[],
+  marks: readonly Marker[],
+  cost: CostCtx,
   now: number,
   resolved: TtlResult,
   keepAliveHint: boolean,
@@ -62,6 +67,8 @@ export function ttlSection(
   flipToast: () => Promise<void>,
   rows: Rows,
 ) {
+  // Cache health (inferred, main conversation only), from the same samples the band uses.
+  const health = cacheHealth(list, marks, resolved.ttl)
   const choice = (label: string, value: Ttl | null) => (
     <Button
       key={`ttl-${label}`}
@@ -96,7 +103,14 @@ export function ttlSection(
         {rows.modelSwitch}
         {rows.cost}
       </Box>
+      <Box key="health" flexDirection="column">
+        <Text bold color={COOL}>Cache health</Text>
+        {[...healthLines(health), ...nextMessageLines(list, cost)].map((line, i) => (
+          <Text key={`health-${i}`} bold={i === 0} color={i === 0 ? healthColor(health) : theme.dim}>{line}</Text>
+        ))}
+      </Box>
       {rows.plan}
+      {rows.plugins}
       {dividerLine({ Box, Text }, e.props.bodyColumns, 'd-where')}
       {rows.explain}
     </Box>

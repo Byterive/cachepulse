@@ -43,6 +43,14 @@ const TABLE: Record<string, Price> = {
 const HAIKU_55_SMALL = P(0.1, 0.125, 0.2, 0.01, 0.5)
 const HAIKU_55_LARGE = P(0.5, 0.625, 1, 0.05, 2.5)
 
+/** Price rows checked against Anthropic's pricing page (2026-11-10). Every other row is a best effort and is labelled so. */
+const VERIFIED: ReadonlySet<string> = new Set(['sonnet-5-5'])
+
+/** ", price unverified" for a model whose row was not checked; empty for a checked one. */
+export function unverifiedNote(model: string): string {
+  return VERIFIED.has(priceKey(model)) ? '' : `, ${priceKey(model)} price unverified`
+}
+
 /** "claude-opus-4-5-20251101[1m]" -> "opus-4-5". */
 export function priceKey(model: string): string {
   return model
@@ -59,7 +67,7 @@ export function priceFor(sample: Sample): Price | null {
 }
 
 /** `n`: requests priced, all recorded since CachePulse loaded. */
-export type Saved = { usd: number; unpriced: string[]; n: number }
+export type Saved = { usd: number; unpriced: string[]; unverified: string[]; n: number }
 
 /**
  * What the cache saved at list price: each request's cost without caching
@@ -71,6 +79,7 @@ export function cacheSaved(samples: readonly Sample[], mainTtl: Ttl | null): Sav
   let usd = 0
   let n = 0
   const unpriced = new Set<string>()
+  const unverified = new Set<string>()
   for (const s of samples) {
     if (s.state !== 'data') continue
     const p = priceFor(s)
@@ -79,10 +88,11 @@ export function cacheSaved(samples: readonly Sample[], mainTtl: Ttl | null): Sav
       continue
     }
     n += 1
+    if (unverifiedNote(s.model) !== '') unverified.add(priceKey(s.model))
     const write = s.agentId === undefined && mainTtl === '1h' ? p.write1h : p.write5m
     usd += (s.read * (p.input - p.read) - s.written * (write - p.input)) / 1_000_000
   }
-  return { usd, unpriced: [...unpriced], n }
+  return { usd, unpriced: [...unpriced], unverified: [...unverified], n }
 }
 
 /** "$1.23", "$0.004", "-$0.50". */
