@@ -4,7 +4,7 @@
 
 See whether your prompt cache was reused, and why not.
 
-Status: early. CachePulse uses Claude Code's early-access plugin API, which can change between releases.
+Status: early. CachePulse is a Claude Code mod. Mods are on by default from Claude Code 2.1.287, but Anthropic's docs do not promise a stable API, so it can break between releases.
 
 ## Why it exists
 
@@ -121,10 +121,10 @@ Every figure carries a label: observed (reported by Claude Code), configured (se
 
 ## Limits
 
-- It uses Claude Code's early-access plugin API, which may change between releases without notice. A Claude Code update can break CachePulse until it is updated.
+- It is a Claude Code mod. Mods are on by default from Claude Code 2.1.287, but Anthropic's docs make no stability promise, so the API may change between releases without notice. Anthropic can also turn installed mods off remotely. A Claude Code update can break CachePulse until it is updated.
 - The cache health grade and the miss and next-message costs are estimates from CachePulse's own samples, not Claude Code's verdict. CachePulse could not read Claude Code's own cache figures through the plugin API.
 - The cost line is a list-price estimate, not your bill. Prices come from a table in the plugin, dated 2026-11-10. Only the Sonnet 5.5 row has been checked against Anthropic's pricing page; every other model's dollar figure is labelled "price unverified". Check Anthropic's published prices for current figures. After a compaction, the extra cost is shown as an upper bound, because the new summary has to be written either way. Models without a price in the table are left out.
-- It works only with what the early-access API provides: the events and panes Claude Code gives to plugins.
+- It works only with what the mods API provides: the events and panes Claude Code gives to plugins.
 
 ## Licence
 
