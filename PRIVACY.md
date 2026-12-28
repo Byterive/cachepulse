@@ -3,12 +3,12 @@ title: cachepulse privacy policy
 summary: What cachepulse reads, writes and sends, how long data is kept, and how to contact us.
 keywords: [cachepulse, privacy, data, policy]
 status: confirmed
-updated: 2026-12-04
+updated: 2026-12-28
 ---
 
 # cachepulse privacy
 
-This page says what cachepulse does with your data. It applies to cachepulse version 0.1 and later releases of that line, until a newer version of this file replaces it. Date: 2026-12-04.
+This page says what cachepulse does with your data. It applies to cachepulse version 0.1 and later releases of that line, until a newer version of this file replaces it. Date: 2026-12-28.
 
 ## What it reads
 - Token counts, model names and timestamps from Claude Code's events.
@@ -33,6 +33,6 @@ We do not design cachepulse for people under 18, and we do not knowingly collect
 cachepulse runs inside Claude Code. Claude Code and the other tools it works with handle your data under their own terms. This page covers only cachepulse.
 
 ## Contact
-Use the contact details on [byterive.com](https://byterive.com). We do not publish an email address for privacy questions yet.
+Use the contact details on [byterive.com](https://byterive.com), or open an issue at [github.com/Byterive/cachepulse/issues](https://github.com/Byterive/cachepulse/issues) for questions and problem reports. Don't put private data in a public issue. We do not publish an email address for privacy questions yet.
 
 *Independent project by Byterive. Not affiliated with or endorsed by Anthropic.* · [byterive.com](https://byterive.com)
