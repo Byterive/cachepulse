@@ -1,6 +1,6 @@
 {
   "name": "cachepulse",
-  "version": "0.1.58",
+  "version": "0.1.59",
   "description": "Prompt-cache meter and miss explanations for Claude Code: read share, TTL with source label, per-request timeline.",
   "author": {
     "name": "Byterive",
@@ -8,6 +8,9 @@
   },
   "homepage": "https://byterive.com",
   "privacyPolicyUrl": "https://github.com/Byterive/cachepulse/blob/main/PRIVACY.md",
+  "supportUrl": "https://github.com/Byterive/cachepulse/issues",
+  "documentationUrl": "https://github.com/Byterive/cachepulse#readme",
+  "icon": "./assets/icon.png",
   "repository": "https://github.com/Byterive/cachepulse",
   "license": "MIT",
   "keywords": [
