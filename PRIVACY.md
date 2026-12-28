@@ -33,6 +33,6 @@ We do not design cachepulse for people under 18, and we do not knowingly collect
 cachepulse runs inside Claude Code. Claude Code and the other tools it works with handle your data under their own terms. This page covers only cachepulse.
 
 ## Contact
-Use the contact details on [byterive.com](https://byterive.com), or open an issue at [github.com/Byterive/cachepulse/issues](https://github.com/Byterive/cachepulse/issues) for questions and problem reports. Don't put private data in a public issue. We do not publish an email address for privacy questions yet.
+Use the contact details on [byterive.com](https://byterive.com), or open an issue at [github.com/Byterive/cachepulse/issues](https://github.com/Byterive/cachepulse/issues) for questions and problem reports. Don't put private data in a public issue.
 
 *Independent project by Byterive. Not affiliated with or endorsed by Anthropic.* · [byterive.com](https://byterive.com)
