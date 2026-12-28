@@ -6,6 +6,8 @@ See whether your prompt cache was reused, and why not.
 
 Made by [Byterive](https://byterive.com).
 
+NetSuite and integration studio. We connect business systems and share our tools.
+
 Status: early. CachePulse is a Claude Code mod. Mods are on by default from Claude Code 2.1.287, but Anthropic's docs do not promise a stable API, so it can break between releases.
 
 ## Why it exists
@@ -135,5 +137,7 @@ Ask a question or report a problem on the [issues page](https://github.com/Byter
 ## Licence
 
 License: MIT. Copyright (c) 2026 Junaid Iqbal (Byterive). See LICENSE.
+
+NetSuite is a trademark of its owner; this project is not affiliated with it.
 
 *Independent project by Byterive. Not affiliated with or endorsed by Anthropic.* · [byterive.com](https://byterive.com)
